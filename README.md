@@ -1,88 +1,99 @@
-# RISC32-SIMD Processor Design
+# RISC32-SIMD: Custom 32-bit Processor & Median Filter
 
-### Project Overview
+### Overview
 
-This repository contains the full design and implementation of a custom **32-bit RISC processor** built in Verilog. The project spans the entire stack of computer architecture: from designing the hardware datapath and control unit to writing a noise-reduction application in machine code.
+This project is a hardware/software co-design involving a **32-bit RISC processor** implemented in Verilog and an associated **Median Filter** application written in custom RISC-V assembly.
 
-The processor utilizes a **Harvard Architecture** (separate instruction and data memory) and supports a custom ISA that blends standard RISC-V instructions with specialized **SIMD (Single Instruction, Multiple Data)** extensions for vectorized byte processing.
-
-### ISA Specification
-
-The processor implements a 14-instruction set categorized into two tiers:
-
-#### 1. Basic ISA
-
-Supports standard arithmetic, logical, memory, and branching operations:
-
-* **Arithmetic:** `add`, `addi`, `sub`
-* **Logic:** `and`, `xori`, `srl`
-* **Memory:** `lw` (Load Word), `sw` (Store Word)
-* **Control Flow:** `beq`, `blt`, `jal`, `jalr`
-
-#### 2. Extended SIMD ISA
-
-Designed for parallel byte manipulation (ideal for image or signal processing):
-
-* **`add_v`**: Parallel 8-bit addition across four segments of a 32-bit register.
-* **`avg_v`**: Parallel 8-bit averaging of four segments.
+The processor utilizes a **Harvard Architecture** (independent instruction and data memories) and features a specialized **SIMD (Single Instruction, Multiple Data)** extension. This extension allows for parallel byte-wise operations, significantly accelerating image and signal processing tasks like the included median filter.
 
 ---
 
-### Program S: Median Filter
+### Hardware Architecture
 
-The primary application of this processor is a **Median Filter** designed to suppress noise in a 1D array of signed 32-bit integers.
+#### **The ISA (Instruction Set Architecture)**
 
-**Logic Highlights:**
+The processor supports a 14-instruction set, including standard RISC-V computational and control flow instructions, plus two custom SIMD instructions.
 
-* **Routine:** `median_of_three` accepts a pointer and calculates the median of the current element and its two neighbors.
-* **Constraint Handling:** The program reads array metadata (size and start address) from fixed memory locations:
-* `0x00000004`: Array Size
-* `0x00000008`: Array Starting Address
-
-
-* **Optimization:** The solution is constrained to 128 words (512 B) of instruction memory, requiring highly efficient assembly coding.
+| Category | Instructions | Description |
+| --- | --- | --- |
+| **Arithmetic/Logic** | `add`, `addi`, `sub`, `and`, `xori`, `srl` | Standard 32-bit integer operations. |
+| **Control Flow** | `beq`, `blt`, `jal`, `jalr` | Conditional branching and jump-and-link for subroutines. |
+| **Memory** | `lw`, `sw` | Word-aligned load and store from/to data memory. |
+| **SIMD Extensions** | `add_v`, `avg_v` | Parallel 8-bit addition and averaging across four bytes. |
 
 ---
 
-### Repository Structure
+###  Repository Structure
 
-| File        | Description                                                          |
-| ----------- | -------------------------------------------------------------------- |
-| `CPU.v`     | **Core Verilog Design**: Processor module and sub-components.        |
-| `prog1.asm` | **Assembly Source**: The median filter implementation.               |
-| `prog1.hex` | **Machine Code**: Hexadecimal representation for instruction memory. |
+```text
+
+- src/
+    * cpu.v           # Processor implementation (Control Unit & Datapath)
+    * computer.v      # Top-level: Integrates CPU with RAM/ROM
+    * test.v          # Testbench for clock/reset and waveform generation
+    * prog.asm        # Assembly source for the Median Filter
+- resources/
+    * memfile_inst.hex # Precompiled machine code (Instruction Memory)
+    * memfile_data.hex # Initial measurements array (Data Memory)
+- out/
+    * test.vcd        # Execution waveform for GTKWave analysis
+    * memfile_data_after_simulation.hex # Data memory post-execution
+- bin/
+    * run             # Compiled simulation binary
+- Makefile            # Automated build and test system
+
+```
 
 ---
 
 ### Getting Started
 
-#### Hardware Simulation
+#### **Prerequisites**
 
-The CPU is designed to be compatible with standard Verilog simulators (like Icarus Verilog or Vivado). The top-level module is defined as:
+* **Icarus Verilog**: For compiling and simulating Verilog modules.
+* **GTKWave**: For visualizing signal transitions.
 
-```verilog
-module processor( 
-    input clk, reset,
-    output [31:0] PC,
-    input [31:0] instruction,
-    output WE,
-    output [31:0] address_to_mem,
-    output [31:0] data_to_mem,
-    input [31:0] data_from_mem
-);
+#### **Simulation Workflow**
+
+To run the full simulation and verify the median filter results:
+
+1. **Compile & Run**:
+```bash
+make test
 
 ```
 
-#### Software Execution
 
-1. Load the `.hex` file into the instruction memory.
-2. Populate the data memory at `0x04` and `0x08` with your test array metadata.
-3. Set `reset` to high, then pulse the `clk` to begin execution from `0x00000000`.
+2. **Analyze Waveforms**:
+Check the timing of the Program Counter (PC) and Register File updates:
+```bash
+make waves
+
+```
+
+
+3. **Verify Data**:
+Compare `resources/memfile_data.hex` with `out/memfile_data_after_simulation.hex` to confirm the noise was suppressed by the filter.
 
 ---
 
-### Tech Stack
+### Program S: Median Filter Logic
 
-* **Hardware:** Verilog HDL
-* **Assembly:** RISC-V (Custom Subset)
-* **Simulation:** RARS (RISC-V Assembler and Runtime Simulator)
+The assembly program implements a **1D Median Filter** to remove random noise from a signed 32-bit integer array.
+
+* **Routine**: `median_of_three` calculates the median of a window of 3 elements .
+* **Memory Map**:
+* `0x00000004`: Stores the total number of items in the array.
+* `0x00000008`: Pointer to the base address of the array.
+
+
+* **Optimization**: The entire logic is optimized to fit within the **512B** instruction memory limit, strictly following the RISC-V calling convention for function calls (`jal`/`jalr`).
+
+---
+
+### Technical Specifications
+
+* **Data Width**: 32-bit
+* **Address Space**: 32-bit byte-addressed
+* **Pipeline**: Single-cycle implementation (Instruction Memory  Decode  Execute  Data Memory  Writeback).
+* **Endianness**: Little-endian.
