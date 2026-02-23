@@ -24,7 +24,7 @@ run: build just_run
 
 test: build_test just_run
 
-waves:
+waves: test
 	gtkwave $(WAVES)
 
 clean:
